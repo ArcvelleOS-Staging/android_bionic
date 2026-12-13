@@ -90,6 +90,8 @@ static const PrefixEntry kOverlayDirs[] = {
 };
 
 static const PrefixEntry kRomArtifactPrefixes[] = {
+    PE("org.arcvelle."),
+    PE("com.arcvelle."),
     PE("org.lineageos."),
     PE("org.libremobileos."),
     PE("com.crdroid."),
@@ -105,7 +107,8 @@ static const PrefixEntry kRomArtifactPrefixes[] = {
 
 static const PrefixEntry kProcFilterKeywords[] = {
     PE("lineage"), PE("Lineage"), PE("crdroid"), PE("crDroid"),
-    PE("omnirom"), PE("aospa"),
+    PE("omnirom"), PE("aospa"), PE("arcvelle"), PE("Arcvelle"),
+    PE("duck_rkp"), PE("duckrkp"),
     { nullptr, 0 }
 };
 
@@ -821,7 +824,8 @@ static const char* const kVintfFilterPaths[] = {
 };
 
 static const char* const kVintfFilterKeywords[] = {
-    "lineage", "Lineage", "crdroid", "crDroid", nullptr
+    "lineage", "Lineage", "crdroid", "crDroid",
+    "aospa", "AOSPA", "arcvelle", "Arcvelle", "duckrkp", nullptr
 };
 #endif
 
@@ -914,10 +918,11 @@ int custom_rom_hide_openat(int dirfd, const char* path, int flags, mode_t mode) 
 }
 
 static constexpr const char* kSpoofedEmptyProps[] = {
+    "ro.arcvelle.version", "ro.arcvelle.build.version", "ro.arcvelle.display.version",
     "ro.crdroid.version", "ro.lineage.version", "ro.lineage.build.version", "ro.cm.build.version",
-    "ro.modversion", "ro.aospa.build.variant", "ro.aospa.device", "ro.aospa.version",
-    "ro.aospa.version.major", "ro.aospa.version.minor", "init.svc_debug_pid.adb_root",
-    "init.svc.adb_root", "service.adb.root", nullptr
+    "ro.modversion", "ro.aospa.build.variant", "ro.aospa.build.flavor", "ro.aospa.ota.addons",
+    "ro.aospa.device", "ro.aospa.version", "ro.aospa.version.major", "ro.aospa.version.minor",
+    "init.svc_debug_pid.adb_root", "init.svc.adb_root", "service.adb.root", nullptr
 };
 
 struct PropOverride { const char* name; const char* value; };
@@ -925,8 +930,19 @@ static constexpr PropOverride kSpoofedValueProps[] = {
     {"ro.debuggable", "0"},
     {"ro.build.type", "user"},
     {"ro.build.tags", "release-keys"},
+    {"ro.system.build.type", "user"},
+    {"ro.system.build.tags", "release-keys"},
+    {"ro.vendor.build.type", "user"},
+    {"ro.vendor.build.tags", "release-keys"},
     {"ro.secure", "1"},
     {"ro.adb.secure", "1"},
+    {"ro.boot.verifiedbootstate", "green"},
+    {"vendor.boot.verifiedbootstate", "green"},
+    {"ro.boot.vbmeta.device_state", "locked"},
+    {"vendor.boot.vbmeta.device_state", "locked"},
+    {"ro.boot.flash.locked", "1"},
+    {"ro.boot.veritymode", "enforcing"},
+    {"ro.secureboot.lockstate", "locked"},
     {nullptr, nullptr}
 };
 
