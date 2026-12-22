@@ -69,7 +69,7 @@ uint32_t __system_property_area_serial() {
 
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 const prop_info* __system_property_find(const char* name) {
-  if (custom_rom_hide_should_hide_prop(name)) {
+  if (custom_rom_hide_may_rewrite_prop(name) && custom_rom_hide_should_hide_prop(name)) {
     return nullptr;
   }
   return system_properties.Find(name);
@@ -78,7 +78,8 @@ const prop_info* __system_property_find(const char* name) {
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 int __system_property_read(const prop_info* pi, char* name, char* value) {
   int len = system_properties.Read(pi, name, value);
-  if (custom_rom_hide_should_spoof_prop(pi->name, value)) {
+  if (custom_rom_hide_may_rewrite_prop(pi->name) &&
+      custom_rom_hide_should_spoof_prop(pi->name, value)) {
     return strlen(value);
   }
   return len;
@@ -100,23 +101,25 @@ static void read_callback_intercept(void* cookie, const char* name, const char* 
 
     bool is_ro = (strncmp(name, "ro.", 3) == 0);
 
-    if (custom_rom_hide_should_hide_prop(name)) {
-        uint32_t fake_serial = is_ro ? 0 : (serial & 0xffffff);
-        ctx->original_callback(ctx->original_cookie, name, "", fake_serial);
-        return;
-    }
-
-    const char* override_val = custom_rom_hide_get_prop_override(name);
-    if (override_val) {
-        uint32_t len = strlen(override_val);
-        uint32_t fake_serial = serial;
-        if (is_ro) {
-            fake_serial = (len < PROP_VALUE_MAX) ? (len << 24) : ((50 << 24) | (1 << 16));
-        } else {
-            fake_serial = (serial & 0xffffff) | (len << 24);
+    if (custom_rom_hide_may_rewrite_prop(name)) {
+        if (custom_rom_hide_should_hide_prop(name)) {
+            uint32_t fake_serial = is_ro ? 0 : (serial & 0xffffff);
+            ctx->original_callback(ctx->original_cookie, name, "", fake_serial);
+            return;
         }
-        ctx->original_callback(ctx->original_cookie, name, override_val, fake_serial);
-        return;
+
+        const char* override_val = custom_rom_hide_get_prop_override(name);
+        if (override_val) {
+            uint32_t len = strlen(override_val);
+            uint32_t fake_serial = serial;
+            if (is_ro) {
+                fake_serial = (len < PROP_VALUE_MAX) ? (len << 24) : ((50 << 24) | (1 << 16));
+            } else {
+                fake_serial = (serial & 0xffffff) | (len << 24);
+            }
+            ctx->original_callback(ctx->original_cookie, name, override_val, fake_serial);
+            return;
+        }
     }
 
     uint32_t final_serial = serial;
@@ -140,7 +143,7 @@ void __system_property_read_callback(const prop_info* pi,
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 int __system_property_get(const char* name, char* value) {
   int len = system_properties.Get(name, value);
-  if (custom_rom_hide_should_spoof_prop(name, value)) {
+  if (custom_rom_hide_may_rewrite_prop(name) && custom_rom_hide_should_spoof_prop(name, value)) {
     return strlen(value);
   }
   return len;
@@ -173,17 +176,19 @@ uint32_t __system_property_serial(const prop_info* pi) {
   const char* name = pi->name;
   bool is_ro = (strncmp(name, "ro.", 3) == 0);
 
-  if (custom_rom_hide_should_hide_prop(name)) {
-      return is_ro ? 0 : (real_serial & 0xffffff);
-  }
+  if (custom_rom_hide_may_rewrite_prop(name)) {
+      if (custom_rom_hide_should_hide_prop(name)) {
+          return is_ro ? 0 : (real_serial & 0xffffff);
+      }
 
-  const char* override_val = custom_rom_hide_get_prop_override(name);
-  if (override_val) {
-      uint32_t len = strlen(override_val);
-      if (is_ro) {
-          return (len < PROP_VALUE_MAX) ? (len << 24) : ((50 << 24) | (1 << 16));
-      } else {
-          return (real_serial & 0xffffff) | (len << 24);
+      const char* override_val = custom_rom_hide_get_prop_override(name);
+      if (override_val) {
+          uint32_t len = strlen(override_val);
+          if (is_ro) {
+              return (len < PROP_VALUE_MAX) ? (len << 24) : ((50 << 24) | (1 << 16));
+          } else {
+              return (real_serial & 0xffffff) | (len << 24);
+          }
       }
   }
 

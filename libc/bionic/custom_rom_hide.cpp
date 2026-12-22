@@ -902,7 +902,7 @@ int custom_rom_hide_openat(int dirfd, const char* path, int flags, mode_t mode) 
     return result >= 0 ? result : source_fd;
 }
 
-static const char* const kSpoofedEmptyProps[] = {
+static constexpr const char* kSpoofedEmptyProps[] = {
     "ro.crdroid.version", "ro.lineage.version", "ro.lineage.build.version", "ro.cm.build.version",
     "ro.modversion", "ro.aospa.build.variant", "ro.aospa.device", "ro.aospa.version",
     "ro.aospa.version.major", "ro.aospa.version.minor", "init.svc_debug_pid.adb_root",
@@ -910,7 +910,7 @@ static const char* const kSpoofedEmptyProps[] = {
 };
 
 struct PropOverride { const char* name; const char* value; };
-static const PropOverride kSpoofedValueProps[] = {
+static constexpr PropOverride kSpoofedValueProps[] = {
     {"ro.debuggable", "0"},
     {"ro.build.type", "user"},
     {"ro.build.tags", "release-keys"},
@@ -918,6 +918,35 @@ static const PropOverride kSpoofedValueProps[] = {
     {"ro.adb.secure", "1"},
     {nullptr, nullptr}
 };
+
+static constexpr const char* kRewrittenPropPrefixes[] = {
+    "ro.", "init.svc", "service.adb.", "vendor.boot.",
+};
+
+static constexpr bool has_rewritten_prefix(const char* name) {
+    for (const char* prefix : kRewrittenPropPrefixes) {
+        const char* n = name;
+        while (*prefix && *n == *prefix) { ++n; ++prefix; }
+        if (!*prefix) return true;
+    }
+    return false;
+}
+
+static constexpr bool all_names_have_rewritten_prefix() {
+    for (const char* name : kSpoofedEmptyProps) {
+        if (name && !has_rewritten_prefix(name)) return false;
+    }
+    for (const PropOverride& o : kSpoofedValueProps) {
+        if (o.name && !has_rewritten_prefix(o.name)) return false;
+    }
+    return true;
+}
+static_assert(all_names_have_rewritten_prefix(), "add the prefix to kRewrittenPropPrefixes");
+
+bool custom_rom_hide_may_rewrite_prop(const char* name) {
+    if (!name || reinterpret_cast<uintptr_t>(name) < 0x1000000) return false;
+    return has_rewritten_prefix(name);
+}
 
 bool custom_rom_hide_should_spoof_prop(const char* name, char* value) {
     if (!name || !value) return false;
