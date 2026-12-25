@@ -244,16 +244,21 @@ static bool read_cmdline_name(char* out, size_t out_size) {
     if (n <= 0) return false;
 
     out[n] = '\0';
-    if (char* colon = strchr(out, ':')) *colon = '\0';
     return true;
 }
 
 static bool name_is_zygote(const char* name) {
+    if (strcmp(name, "app_process") == 0 || strcmp(name, "app_process64") == 0 ||
+        strcmp(name, "app_process32") == 0) return true;
     size_t len = strlen(name);
     static const char kZygoteSuffix[] = "_zygote";
     size_t slen = sizeof(kZygoteSuffix) - 1;
     if (len >= slen && strcmp(name + len - slen, kZygoteSuffix) == 0) return true;
+    static const char kNativeSuffix[] = "_zygote_native";
+    size_t nlen = sizeof(kNativeSuffix) - 1;
+    if (len >= nlen && strcmp(name + len - nlen, kNativeSuffix) == 0) return true;
     if (strcmp(name, "zygote") == 0 || strcmp(name, "zygote64") == 0) return true;
+    if (strcmp(name, "zygote_next") == 0 || strcmp(name, "zygote-child") == 0) return true;
     if (strcmp(name, "usap32") == 0 || strcmp(name, "usap64") == 0) return true;
     return false;
 }
@@ -262,9 +267,14 @@ static bool compute_exempt(bool* is_zygote) {
     *is_zygote = false;
 
     char name[256];
-    if (!read_cmdline_name(name, sizeof(name))) return false;
+    if (!read_cmdline_name(name, sizeof(name)) || name[0] == '\0') {
+        *is_zygote = true;
+        return true;
+    }
 
+    // Check full cmdline first: native zygotes are "pkg:process_zygote_native".
     if (name_is_zygote(name)) { *is_zygote = true; return true; }
+    if (char* colon = strchr(name, ':')) *colon = '\0';
 
     for (const char* const* p = kAllowlistedPackages; *p; ++p) {
         if (strcmp(name, *p) == 0) return true;
