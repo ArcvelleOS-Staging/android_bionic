@@ -149,3 +149,11 @@ TEST(custom_rom_hide, non_partition_mount_options_are_unchanged) {
   ASSERT_FALSE(expected.empty());
   EXPECT_EQ(expected, MountOptions(ReadAll(filtered.get()), "/proc"));
 }
+
+TEST(custom_rom_hide, rejects_null_low_and_relative_paths) {
+  EXPECT_FALSE(custom_rom_hide_should_block(nullptr));
+  EXPECT_FALSE(custom_rom_hide_should_block(reinterpret_cast<const char*>(0x1000)));
+  EXPECT_FALSE(custom_rom_hide_should_block("system/addon.d"));
+  EXPECT_FALSE(custom_rom_hide_should_block_at(AT_FDCWD, nullptr));
+  EXPECT_FALSE(custom_rom_hide_should_block_at(AT_FDCWD, reinterpret_cast<const char*>(0x1000)));
+}
