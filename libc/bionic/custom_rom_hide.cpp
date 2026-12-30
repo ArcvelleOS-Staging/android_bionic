@@ -31,6 +31,7 @@
 #include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <sys/sysmacros.h>
+#include <sys/uio.h>
 #include <unistd.h>
 #include <private/android_filesystem_config.h>
 
@@ -411,27 +412,64 @@ static bool resolve_fd_path(int fd, char* buf, size_t size) {
     return false;
 }
 
+// Copies a NUL-terminated string from this process into buf without faulting
+// when addr points to unmapped memory or is unmapped concurrently by another thread.
+static ssize_t safe_copy_string(const char* addr, char* buf, size_t size) {
+    if (!addr || size == 0) return -1;
+
+    int saved_errno = errno;
+    ssize_t result = -1;
+
+    const size_t max = size - 1;
+    struct iovec local = { buf, max };
+    struct iovec remote = {
+        reinterpret_cast<void*>(const_cast<char*>(addr)), max };
+    ssize_t n = syscall(__NR_process_vm_readv, getpid(), &local, 1, &remote, 1, 0);
+    if (n > 0) {
+        char* nul = static_cast<char*>(memchr(buf, '\0', static_cast<size_t>(n)));
+        if (nul) result = static_cast<ssize_t>(nul - buf);
+    }
+
+    errno = saved_errno;
+    return result;
+}
+
+bool custom_rom_hide_is_empty_path(const char* path) {
+    if (!path) return true;
+    char local[2];
+    return safe_copy_string(path, local, sizeof(local)) == 0;
+}
+
 bool custom_rom_hide_should_block(const char* path) {
     if (!is_app_process()) return false;
     if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return false;
-    if (path[0] != '/') return false;
-    return is_rom_path(path);
+
+    char local[512];
+    if (safe_copy_string(path, local, sizeof(local)) < 0) return false;
+    if (local[0] != '/') return false;
+    return is_rom_path(local);
 }
 
 bool custom_rom_hide_should_block_at(int dirfd, const char* path) {
-    if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return false;
     if (!is_app_process()) return false;
+    if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return false;
 
     int saved_errno = errno;
     bool result = false;
 
-    if (path[0] == '/') {
-        result = is_rom_path(path);
+    char local[512];
+    if (safe_copy_string(path, local, sizeof(local)) < 0) {
+        errno = saved_errno;
+        return false;
+    }
+
+    if (local[0] == '/') {
+        result = is_rom_path(local);
     } else if (dirfd != AT_FDCWD) {
-        size_t plen = strlen(path);
-        bool candidate = plen > 0 && path[plen - 1] == '/';
+        size_t plen = strlen(local);
+        bool candidate = plen > 0 && local[plen - 1] == '/';
         if (!candidate) {
-            const char* base = path_basename(path);
+            const char* base = path_basename(local);
             for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
                 if (strcmp(base, *dn) == 0) { candidate = true; break; }
             }
@@ -440,9 +478,11 @@ bool custom_rom_hide_should_block_at(int dirfd, const char* path) {
         if (candidate) {
             char dir_path[256];
             if (resolve_fd_path(dirfd, dir_path, sizeof(dir_path))) {
-                char full_path[512];
-                snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, path);
-                result = is_rom_path(full_path);
+                char full_path[512 + 256 + 1];
+                int n = snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, local);
+                if (n > 0 && static_cast<size_t>(n) < sizeof(full_path)) {
+                    result = is_rom_path(full_path);
+                }
             }
         }
     }
@@ -488,7 +528,11 @@ bool custom_rom_hide_should_filter_dirent(int dirfd, const char* name) {
 
 static int create_encoded_memfd(const char* path) {
     char memfd_name[250];
-    snprintf(memfd_name, sizeof(memfd_name), HIDE_MEMFD_NAME_PREFIX "%s", path);
+    int n = snprintf(memfd_name, sizeof(memfd_name), HIDE_MEMFD_NAME_PREFIX "%s", path);
+    if (n < 0 || static_cast<size_t>(n) >= sizeof(memfd_name)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
     int fd = raw_memfd_create(memfd_name, 0);
     if (fd >= 0) register_fd(fd);
     return fd;
@@ -1017,8 +1061,10 @@ bool custom_rom_hide_is_app_process() {
 
 static const PartitionDevEntry* find_partition_entry(const char* path) {
     if (!path) return nullptr;
+    char local[32];
+    if (safe_copy_string(path, local, sizeof(local)) < 0) return nullptr;
     for (const PartitionDevEntry* e = kPartitionDmMap; e->path; ++e) {
-        if (strcmp(path, e->path) == 0) return e;
+        if (strcmp(local, e->path) == 0) return e;
     }
     return nullptr;
 }

@@ -156,4 +156,8 @@ TEST(custom_rom_hide, rejects_null_low_and_relative_paths) {
   EXPECT_FALSE(custom_rom_hide_should_block("system/addon.d"));
   EXPECT_FALSE(custom_rom_hide_should_block_at(AT_FDCWD, nullptr));
   EXPECT_FALSE(custom_rom_hide_should_block_at(AT_FDCWD, reinterpret_cast<const char*>(0x1000)));
+  EXPECT_TRUE(custom_rom_hide_is_empty_path(nullptr));
+  EXPECT_TRUE(custom_rom_hide_is_empty_path(""));
+  EXPECT_FALSE(custom_rom_hide_is_empty_path("/system"));
+  EXPECT_FALSE(custom_rom_hide_is_empty_path(reinterpret_cast<const char*>(0x1000)));
 }
