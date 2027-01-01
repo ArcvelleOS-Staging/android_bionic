@@ -424,7 +424,7 @@ static ssize_t safe_copy_string(const char* addr, char* buf, size_t size) {
     struct iovec local = { buf, max };
     struct iovec remote = {
         reinterpret_cast<void*>(const_cast<char*>(addr)), max };
-    ssize_t n = syscall(__NR_process_vm_readv, getpid(), &local, 1, &remote, 1, 0);
+    ssize_t n = syscall(__NR_process_vm_readv, getpid(), &local, 1UL, &remote, 1UL, 0UL);
     if (n > 0) {
         char* nul = static_cast<char*>(memchr(buf, '\0', static_cast<size_t>(n)));
         if (nul) result = static_cast<ssize_t>(nul - buf);
