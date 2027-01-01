@@ -586,7 +586,7 @@ ssize_t custom_rom_hide_readlink_post(char* buf, size_t size, ssize_t ret) {
 }
 
 enum ProcFilterType {
-    PROC_FILTER_NONE, PROC_FILTER_MAPS, PROC_FILTER_MOUNTS,
+    PROC_FILTER_NONE, PROC_FILTER_MOUNTS,
     PROC_FILTER_MOUNTINFO, PROC_FILTER_FILESYSTEMS, PROC_FILTER_CMDLINE,
 };
 
@@ -611,32 +611,10 @@ static ProcFilterType get_proc_filter_type(const char* path) {
     const char* leaf_base = strrchr(leaf, '/');
     leaf_base = leaf_base ? leaf_base + 1 : leaf;
 
-    if (strcmp(leaf_base, "maps") == 0 || strcmp(leaf_base, "smaps") == 0) return PROC_FILTER_MAPS;
     if (strcmp(leaf_base, "mounts") == 0) return PROC_FILTER_MOUNTS;
     if (strcmp(leaf_base, "mountinfo") == 0) return PROC_FILTER_MOUNTINFO;
 
     return PROC_FILTER_NONE;
-}
-
-static bool line_has_blocked_segment(const char* line) {
-    const char* path = strchr(line, '/');
-    if (!path) return false;
-
-    if (is_rom_framework_artifact(path)) return true;
-    if (is_rom_overlay(path)) return true;
-
-    for (const PrefixEntry* kw = kProcFilterKeywords; kw->str; ++kw) {
-        const char* p = path;
-        while ((p = strstr(p, kw->str)) != nullptr) {
-            char before = (p == line) ? '/' : p[-1];
-            char after = p[kw->len];
-            bool lb = before == '/' || before == ' ' || before == '\0';
-            bool rb = after == '/' || after == ' ' || after == '.' || after == '\0' || after == '\n';
-            if (lb && rb) return true;
-            p += kw->len;
-        }
-    }
-    return false;
 }
 
 static bool line_contains_any(const char* line, const char* const* keywords) {
@@ -648,7 +626,6 @@ static bool line_contains_any(const char* line, const char* const* keywords) {
 
 static bool should_filter_line(ProcFilterType type, const char* line) {
     switch (type) {
-        case PROC_FILTER_MAPS: return line_has_blocked_segment(line);
         case PROC_FILTER_MOUNTS:
         case PROC_FILTER_MOUNTINFO: return line_contains_any(line, kMountFilterKeywords);
         case PROC_FILTER_FILESYSTEMS: return strstr(line, "overlay") != nullptr;

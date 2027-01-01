@@ -161,3 +161,14 @@ TEST(custom_rom_hide, rejects_null_low_and_relative_paths) {
   EXPECT_FALSE(custom_rom_hide_is_empty_path("/system"));
   EXPECT_FALSE(custom_rom_hide_is_empty_path(reinterpret_cast<const char*>(0x1000)));
 }
+
+TEST(custom_rom_hide, maps_and_smaps_preserve_kernel_procfs_descriptors) {
+  for (const char* path : {"/proc/self/maps", "/proc/self/smaps"}) {
+    ScopedFd fd(custom_rom_hide_openat(AT_FDCWD, path, O_RDONLY, 0));
+    ASSERT_GE(fd.get(), 0);
+    struct statfs sf {};
+    ASSERT_EQ(fstatfs(fd.get(), &sf), 0);
+    EXPECT_EQ(static_cast<unsigned long>(sf.f_type),
+              static_cast<unsigned long>(PROC_SUPER_MAGIC));
+  }
+}
